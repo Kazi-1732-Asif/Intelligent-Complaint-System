@@ -5,7 +5,7 @@ from datetime import datetime
 
 def find_supervisor(employee_id):
     """
-    Finds and returns the supervisor of a given employee.
+    Finds and returns the immediate supervisor of an employee.
 
     Args:
         employee_id (int): ID of the employee.
@@ -15,7 +15,6 @@ def find_supervisor(employee_id):
         None: If the employee or supervisor does not exist.
     """
 
-    # Find the employee
     employee = None
 
     for emp in data.employees:
@@ -26,13 +25,11 @@ def find_supervisor(employee_id):
     if employee is None:
         return None
 
-    # Get supervisor ID
     supervisor_id = employee.get("supervisor_id")
 
     if supervisor_id is None:
         return None
 
-    # Find the supervisor
     for emp in data.employees:
         if emp["employee_id"] == supervisor_id:
             return emp
@@ -40,20 +37,51 @@ def find_supervisor(employee_id):
     return None
 
 
+def format_time_ago(timestamp):
+    """
+    Converts a datetime timestamp into readable relative time.
+
+    Args:
+        timestamp (datetime): The time to format.
+
+    Returns:
+        str: Relative time such as '2 hours ago'.
+    """
+
+    elapsed_seconds = int(
+        (datetime.now() - timestamp).total_seconds()
+    )
+
+    if elapsed_seconds < 60:
+        return "Just now"
+
+    elif elapsed_seconds < 3600:
+        minutes = elapsed_seconds // 60
+        return f"{minutes} minutes ago"
+
+    elif elapsed_seconds < 86400:
+        hours = elapsed_seconds // 3600
+        return f"{hours} hours ago"
+
+    else:
+        days = elapsed_seconds // 86400
+        return f"{days} days ago"
+
+
 def escalate_complaint(complaint_id):
     """
-    Finds a complaint, validates its status, and checks whether
-    its severity-based escalation deadline has been reached.
+    Checks whether a complaint is eligible for escalation and,
+    if eligible, records its escalation to the assigned employee's
+    immediate supervisor.
 
     Args:
         complaint_id (int): ID of the complaint.
 
     Returns:
-        dict: Complaint record if escalation is due.
-        str: Message if the complaint cannot be processed yet.
+        dict: Updated complaint record with readable escalation history.
+        str: Message if escalation cannot be performed.
     """
 
-    # Find the complaint
     complaint = None
 
     for comp in data.complaints:
@@ -64,11 +92,14 @@ def escalate_complaint(complaint_id):
     if complaint is None:
         return "Complaint not found."
 
-    # Check whether complaint is pending
     if complaint["status"] != "Pending":
         return "Complaint is not pending."
 
-    # Determine threshold based on severity
+    current_escalations = complaint.get("escalations", 0)
+
+    if current_escalations >= 3:
+        return "Maximum escalation limit reached."
+
     severity = complaint["severity"]
 
     if severity == 1:
@@ -82,15 +113,140 @@ def escalate_complaint(complaint_id):
     else:
         return "Invalid complaint severity."
 
-    # Calculate elapsed time
     elapsed_time = datetime.now() - complaint["registration_time"]
     elapsed_hours = elapsed_time.total_seconds() / 3600
 
-    # Calculate next escalation deadline
-    next_deadline = (complaint.get("escalations", 0) + 1) * threshold
+    next_deadline = (current_escalations + 1) * threshold
 
-    # Check whether escalation is due
     if elapsed_hours < next_deadline:
         return "Escalation not due yet."
 
-    return complaint
+    employee_id = complaint.get("assigned_employee")
+
+    if employee_id is None:
+        return "Complaint has no assigned employee."
+
+    supervisor = find_supervisor(employee_id)
+
+    if supervisor is None:
+        return "Supervisor not found."
+
+    history_record = {
+        "escalation_number": current_escalations + 1,
+        "supervisor_id": supervisor["employee_id"],
+        "supervisor_name": supervisor["name"],
+        "escalation_time": datetime.now()
+    }
+
+    complaint["escalations"] = current_escalations + 1
+
+    complaint.setdefault("escalation_history", []).append(
+        history_record
+    )
+
+    readable_history = []
+
+    for record in complaint["escalation_history"]:
+        readable_record = record.copy()
+
+        readable_record["escalation_time"] = format_time_ago(
+            record["escalation_time"]
+        )
+
+        readable_history.append(readable_record)
+
+    result = complaint.copy()
+    result["escalation_history"] = readable_history
+
+    return result
+
+
+def redistribute_complaints(employee_id):
+    """
+    Redistributes pending complaints assigned to an unavailable employee.
+
+    Selects suitable employees based on highest remaining capacity
+    and, in case of a tie, lowest workload.
+
+    Args:
+        employee_id (int): ID of the unavailable employee.
+
+    Returns:
+        dict: Lists of reassigned and unassigned complaint IDs.
+        str: Error message if the employee does not exist.
+    """
+
+    old_employee = None
+
+    for emp in data.employees:
+        if emp["employee_id"] == employee_id:
+            old_employee = emp
+            break
+
+    if old_employee is None:
+        return "Employee not found."
+
+    old_employee["available"] = False
+
+    reassigned = []
+    unassigned = []
+
+    for complaint in data.complaints:
+
+        if (complaint.get("assigned_employee") != employee_id
+                or complaint.get("status") != "Pending"):
+            continue
+
+        suitable_employees = []
+
+        for emp in data.employees:
+
+            if emp["employee_id"] == employee_id:
+                continue
+
+            if (emp.get("available")
+                    and complaint["category"] in emp.get("expertise", [])
+                    and emp["workload"] < emp["capacity"]):
+
+                suitable_employees.append(emp)
+
+        if suitable_employees:
+
+            new_employee = max(
+                suitable_employees,
+                key=lambda emp: (
+                    emp["capacity"] - emp["workload"],
+                    -emp["workload"]
+                )
+            )
+
+            complaint["assigned_employee"] = new_employee["employee_id"]
+
+            new_employee["workload"] += 1
+            old_employee["workload"] = max(
+                0, old_employee["workload"] - 1
+            )
+
+            reassigned.append(complaint["complaint_id"])
+
+            data.unassigned_complaints.discard(
+                complaint["complaint_id"]
+            )
+
+        else:
+            complaint["assigned_employee"] = None
+
+            old_employee["workload"] = max(
+                0, old_employee["workload"] - 1
+            )
+
+            unassigned.append(complaint["complaint_id"])
+
+            data.unassigned_complaints.add(
+                complaint["complaint_id"]
+            )
+
+    return {
+        "reassigned": reassigned,
+        "unassigned": unassigned
+    }
