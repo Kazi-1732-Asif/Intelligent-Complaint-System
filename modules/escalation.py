@@ -310,3 +310,58 @@ def resolve_complaint(complaint_id, resolution_note):
     })
 
     return "Complaint resolved successfully."
+
+
+def reopen_complaint(complaint_id, reopening_reason):
+    """
+    Reopens a resolved complaint and returns it to the unassigned state.
+
+    Args:
+        complaint_id (int): ID of the complaint to reopen.
+        reopening_reason (str): Reason for reopening the complaint.
+
+    Returns:
+        str: Result message indicating success or failure.
+    """
+
+    # Find the complaint
+    complaint = None
+
+    for comp in data.complaints:
+        if comp["complaint_id"] == complaint_id:
+            complaint = comp
+            break
+
+    # Check whether complaint exists
+    if complaint is None:
+        return "Complaint not found."
+
+    # Check complaint status
+    if complaint["status"] == "Pending":
+        return "Complaint is already pending."
+
+    if complaint["status"] != "Resolved":
+        return "Complaint cannot be reopened."
+
+    # Store previous employee ID
+    previous_employee = complaint.get("assigned_employee")
+
+    # Remove previous assignment
+    complaint["assigned_employee"] = None
+
+    # Update complaint status
+    complaint["status"] = "Pending"
+
+    # Update complaint collections
+    data.resolved_complaints.discard(complaint_id)
+    data.pending_complaints.add(complaint_id)
+    data.unassigned_complaints.add(complaint_id)
+
+    # Record reopening history
+    complaint["reopening_history"].append({
+        "reopening_time": datetime.now(),
+        "previous_employee": previous_employee,
+        "reopening_reason": reopening_reason
+    })
+
+    return "Complaint reopened successfully."
