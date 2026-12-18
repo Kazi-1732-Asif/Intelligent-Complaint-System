@@ -250,3 +250,63 @@ def redistribute_complaints(employee_id):
         "reassigned": reassigned,
         "unassigned": unassigned
     }
+
+
+def resolve_complaint(complaint_id, resolution_note):
+    """
+    Resolves a pending complaint and updates its related records.
+
+    Args:
+        complaint_id (int): ID of the complaint to resolve.
+        resolution_note (str): Description of how the complaint was resolved.
+
+    Returns:
+        str: Result message indicating success or failure.
+    """
+
+    # Find the complaint
+    complaint = None
+
+    for comp in data.complaints:
+        if comp["complaint_id"] == complaint_id:
+            complaint = comp
+            break
+
+    # Check whether complaint exists
+    if complaint is None:
+        return "Complaint not found."
+
+    # Check whether complaint is pending
+    if complaint["status"] != "Pending":
+        return "Complaint is not pending."
+
+    # Get assigned employee ID
+    employee_id = complaint.get("assigned_employee")
+
+    # Update employee workload if assigned
+    if employee_id is not None:
+
+        for emp in data.employees:
+            if emp["employee_id"] == employee_id:
+
+                if emp["workload"] > 0:
+                    emp["workload"] -= 1
+
+                break
+
+    # Update complaint status
+    complaint["status"] = "Resolved"
+
+    # Update complaint collections
+    data.pending_complaints.discard(complaint_id)
+    data.resolved_complaints.add(complaint_id)
+    data.unassigned_complaints.discard(complaint_id)
+
+    # Record resolution history
+    complaint["resolution_history"].append({
+        "resolution_time": datetime.now(),
+        "resolved_by": employee_id,
+        "resolution_note": resolution_note
+    })
+
+    return "Complaint resolved successfully."
