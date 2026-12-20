@@ -1,28 +1,32 @@
-
 import data
 from datetime import datetime
 
 
 def calculate_priority(complaint):
     """
-    Calculate the priority score of a complaint.
+    Calculate the positive integer priority score of a complaint.
 
     Priority = 5 * Severity + 2 * Waiting Time + 3 * Escalations
 
     Waiting time is calculated dynamically in hours.
-    The final priority score is rounded to 2 decimal places.
+    The final priority score is rounded to the nearest integer.
     """
 
     severity = complaint["severity"]
     escalations = complaint["escalations"]
-
     registration_time = complaint["registration_time"]
 
-    waiting_time = (datetime.now() - registration_time).total_seconds() / 3600
+    waiting_time = (
+        datetime.now() - registration_time
+    ).total_seconds() / 3600
 
-    priority = round((5 * severity) + (2 * waiting_time) + (3 * escalations), 2)
+    priority_score = (
+        5 * severity
+        + 2 * waiting_time
+        + 3 * escalations
+    )
 
-    return priority
+    return max(1, round(priority_score))
 
 
 def sort_complaints(complaint_records):
