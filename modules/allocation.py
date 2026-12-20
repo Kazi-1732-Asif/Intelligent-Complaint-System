@@ -4,13 +4,16 @@ import data
 
 def find_available_employee(category):
     """
-    Find the most suitable available employee for a complaint.
+    Find the most suitable available regular employee for a complaint.
+
+    Supervisors are excluded because they handle escalations.
 
     Employees are selected based on:
     1. Matching expertise.
-    2. Availability.
-    3. Highest remaining capacity.
-    4. Lowest workload when remaining capacity is equal.
+    2. Regular employee role.
+    3. Availability.
+    4. Highest remaining capacity.
+    5. Lowest workload when remaining capacity is equal.
 
     Args:
         category (str): Complaint category.
@@ -26,9 +29,9 @@ def find_available_employee(category):
     suitable_employees = []
 
     for employee in data.employees:
-
         if (
             category in employee["expertise"]
+            and employee["supervisor_id"] is not None
             and employee["available"] is True
             and employee["workload"] < employee["capacity"]
         ):
@@ -51,14 +54,13 @@ def find_available_employee(category):
 def assign_complaint(complaint_id):
     """
     Automatically assign a pending complaint to the most suitable
-    available employee and update employee workload.
+    available regular employee and update employee workload.
 
     Args:
         complaint_id (int): ID of the complaint to assign.
 
     Returns:
-        str: Success message containing complaint and employee IDs,
-             or an error message if assignment fails.
+        str: Success message or an appropriate error message.
     """
 
     if type(complaint_id) != int or complaint_id <= 0:
@@ -86,7 +88,6 @@ def assign_complaint(complaint_id):
         return "No suitable employee available."
 
     complaint["assigned_employee"] = employee["employee_id"]
-
     employee["workload"] += 1
 
     data.unassigned_complaints.discard(complaint_id)
