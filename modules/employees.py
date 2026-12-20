@@ -80,13 +80,19 @@ def add_employee(employee_data):
         if type(supervisor_id) != int or not 301 <= supervisor_id <= 399:
             return "Invalid supervisor ID."
 
-        supervisor_exists = any(
-            employee["employee_id"] == supervisor_id
-            for employee in data.employees
+        supervisor = next(
+            (
+                employee for employee in data.employees
+                if employee["employee_id"] == supervisor_id
+            ),
+            None
         )
 
-        if not supervisor_exists:
+        if supervisor is None:
             return "Supervisor ID does not exist."
+
+        if supervisor["supervisor_id"] is not None:
+            return "The provided ID does not belong to a supervisor."
 
         id_range = range(201, 300)
 
